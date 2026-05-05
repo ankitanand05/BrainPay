@@ -1,0 +1,32 @@
+import { OnModuleInit } from '@nestjs/common';
+import { Repository } from 'typeorm';
+import { RabbitMQService } from '../../../infrastructure/rabbitmq/rabbitmq.service';
+import { RedisService } from '../../../infrastructure/redis/redis.service';
+import { ConfigService } from '../../../config/config.service';
+import { WebhookLogEntity } from '../../../database/entities/webhook-log.entity';
+import { PaymentEntity } from '../../../database/entities/payment.entity';
+import { GatewayFactory } from '../../gateway/gateway.factory';
+import { PaymentsService } from '../../payments/payments.service';
+import { PaymentStateMachine } from '../../payments/state-machine/payment.state-machine';
+export declare class WebhookConsumer implements OnModuleInit {
+    private readonly rabbitmq;
+    private readonly redis;
+    private readonly cfg;
+    private readonly webhookLogRepo;
+    private readonly paymentsRepo;
+    private readonly gatewayFactory;
+    private readonly paymentsService;
+    private readonly stateMachine;
+    private readonly logger;
+    private readonly maxRetries;
+    private readonly retryDelays;
+    private readonly lockTtlMs;
+    constructor(rabbitmq: RabbitMQService, redis: RedisService, cfg: ConfigService, webhookLogRepo: Repository<WebhookLogEntity>, paymentsRepo: Repository<PaymentEntity>, gatewayFactory: GatewayFactory, paymentsService: PaymentsService, stateMachine: PaymentStateMachine);
+    onModuleInit(): Promise<void>;
+    private handleWebhookMessage;
+    private processWebhook;
+    private handleUnknownStatus;
+    private handleRecheckMessage;
+    private markWebhookProcessed;
+    private markWebhookFailed;
+}

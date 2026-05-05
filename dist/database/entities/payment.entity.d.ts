@@ -1,0 +1,32 @@
+import { PaymentStatus } from '../../modules/payments/enums/payment-status.enum';
+import { PaymentAttemptEntity } from './payment-attempt.entity';
+import { WebhookLogEntity } from './webhook-log.entity';
+import { AuditLogEntity } from './audit-log.entity';
+export declare class PaymentEntity {
+    id: string;
+    app_id: string;
+    merchant_id: string;
+    customer_id: string;
+    reference_id: string;
+    amount: number;
+    currency: string;
+    status: PaymentStatus;
+    gateway_name: string;
+    gateway_transaction_id: string;
+    gateway_request_id: string;
+    payment_url: string;
+    idempotency_key: string;
+    metadata: Record<string, unknown>;
+    failure_reason: string;
+    retry_count: number;
+    last_retry_at: Date;
+    expires_at: Date;
+    cardholder_name: string;
+    cardholder_email: string;
+    order_description: string;
+    created_at: Date;
+    updated_at: Date;
+    attempts: PaymentAttemptEntity[];
+    webhook_logs: WebhookLogEntity[];
+    audit_logs: AuditLogEntity[];
+}
