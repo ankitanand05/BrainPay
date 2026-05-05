@@ -14,7 +14,14 @@ async function bootstrap() {
 
   app.useLogger(app.get(Logger));
 
-  app.enableCors({ origin: false });
+  app.enableCors({
+    origin: true, // Allow all origins in development
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'],
+    allowedHeaders: ['*'], // Allow all headers
+    exposedHeaders: ['x-correlation-id', 'x-request-id'],
+    maxAge: 3600,
+  });
 
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
 

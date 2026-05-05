@@ -2,8 +2,14 @@ import { DataSource, Repository } from 'typeorm';
 import { PaymentEntity } from '../../database/entities/payment.entity';
 import { OutboxEventEntity } from '../../database/entities/outbox-event.entity';
 import { PaymentAttemptEntity } from '../../database/entities/payment-attempt.entity';
+import { AuditLogEntity } from '../../database/entities/audit-log.entity';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentResponseDto } from './dto/payment-response.dto';
+import { PaginatedPaymentsDto } from './dto/paginated-payments.dto';
+import { ListPaymentsQueryDto } from './dto/list-payments-query.dto';
+import { PaymentStatsDto } from './dto/payment-stats.dto';
+import { AuditLogResponseDto } from './dto/audit-log-response.dto';
+import { PaymentAttemptResponseDto } from './dto/payment-attempt-response.dto';
 import { PaymentStatus } from './enums/payment-status.enum';
 import { PaymentStateMachine } from './state-machine/payment.state-machine';
 import { IdempotencyService } from '../idempotency/idempotency.service';
@@ -14,6 +20,7 @@ export declare class PaymentsService {
     private readonly paymentsRepo;
     private readonly outboxRepo;
     private readonly attemptsRepo;
+    private readonly auditRepo;
     private readonly dataSource;
     private readonly stateMachine;
     private readonly idempotencyService;
@@ -21,7 +28,7 @@ export declare class PaymentsService {
     private readonly gatewayFactory;
     private readonly cfg;
     private readonly logger;
-    constructor(paymentsRepo: Repository<PaymentEntity>, outboxRepo: Repository<OutboxEventEntity>, attemptsRepo: Repository<PaymentAttemptEntity>, dataSource: DataSource, stateMachine: PaymentStateMachine, idempotencyService: IdempotencyService, auditService: AuditService, gatewayFactory: GatewayFactory, cfg: ConfigService);
+    constructor(paymentsRepo: Repository<PaymentEntity>, outboxRepo: Repository<OutboxEventEntity>, attemptsRepo: Repository<PaymentAttemptEntity>, auditRepo: Repository<AuditLogEntity>, dataSource: DataSource, stateMachine: PaymentStateMachine, idempotencyService: IdempotencyService, auditService: AuditService, gatewayFactory: GatewayFactory, cfg: ConfigService);
     createPayment(dto: CreatePaymentDto, correlationId?: string): Promise<PaymentResponseDto>;
     findById(id: string): Promise<PaymentResponseDto>;
     findByReferenceId(referenceId: string): Promise<PaymentResponseDto>;
@@ -31,6 +38,10 @@ export declare class PaymentsService {
         correlationId?: string;
         auditMetadata?: Record<string, unknown>;
     }): Promise<PaymentEntity>;
+    listPayments(query: ListPaymentsQueryDto): Promise<PaginatedPaymentsDto>;
+    getStats(appId?: string, from?: string, to?: string): Promise<PaymentStatsDto>;
+    getAuditLogs(paymentId: string): Promise<AuditLogResponseDto[]>;
+    getAttempts(paymentId: string): Promise<PaymentAttemptResponseDto[]>;
     private resolveEventType;
     private toResponseDto;
 }

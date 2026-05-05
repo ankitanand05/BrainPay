@@ -1,8 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ConfigService } from './config.service';
 import { validationSchema } from './config.schema';
 
+@Global()
 @Module({
   imports: [
     ConfigModule.forRoot({

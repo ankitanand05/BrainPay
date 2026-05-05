@@ -3,6 +3,7 @@ import {
   CreateDateColumn,
   Entity,
   Index,
+  JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
@@ -14,6 +15,7 @@ export class PaymentAttemptEntity {
   id: string;
 
   @ManyToOne(() => PaymentEntity, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'payment_id' })
   @Index()
   payment: PaymentEntity;
 

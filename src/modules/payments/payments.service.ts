@@ -5,8 +5,14 @@ import { v4 as uuidv4 } from 'uuid';
 import { PaymentEntity } from '../../database/entities/payment.entity';
 import { OutboxEventEntity, OutboxStatus } from '../../database/entities/outbox-event.entity';
 import { PaymentAttemptEntity } from '../../database/entities/payment-attempt.entity';
+import { AuditLogEntity } from '../../database/entities/audit-log.entity';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 import { PaymentResponseDto } from './dto/payment-response.dto';
+import { PaginatedPaymentsDto } from './dto/paginated-payments.dto';
+import { ListPaymentsQueryDto } from './dto/list-payments-query.dto';
+import { PaymentStatsDto } from './dto/payment-stats.dto';
+import { AuditLogResponseDto } from './dto/audit-log-response.dto';
+import { PaymentAttemptResponseDto } from './dto/payment-attempt-response.dto';
 import { PaymentStatus, ALLOWED_TRANSITIONS } from './enums/payment-status.enum';
 import { PaymentEventType } from './enums/payment-event.enum';
 import { PaymentStateMachine } from './state-machine/payment.state-machine';
@@ -27,6 +33,8 @@ export class PaymentsService {
     private readonly outboxRepo: Repository<OutboxEventEntity>,
     @InjectRepository(PaymentAttemptEntity)
     private readonly attemptsRepo: Repository<PaymentAttemptEntity>,
+    @InjectRepository(AuditLogEntity)
+    private readonly auditRepo: Repository<AuditLogEntity>,
     private readonly dataSource: DataSource,
     private readonly stateMachine: PaymentStateMachine,
     private readonly idempotencyService: IdempotencyService,
@@ -233,6 +241,135 @@ export class PaymentsService {
 
       return payment;
     });
+  }
+
+  async listPayments(query: ListPaymentsQueryDto): Promise<PaginatedPaymentsDto> {
+    const {
+      app_id, merchant_id, customer_id, status, gateway_name,
+      from, to, search,
+      page = 1, limit = 20,
+      sort_by = 'created_at', sort_order = 'DESC',
+    } = query;
+
+    const qb = this.paymentsRepo.createQueryBuilder('p');
+
+    if (app_id) qb.andWhere('p.app_id = :app_id', { app_id });
+    if (merchant_id) qb.andWhere('p.merchant_id = :merchant_id', { merchant_id });
+    if (customer_id) qb.andWhere('p.customer_id = :customer_id', { customer_id });
+    if (status) qb.andWhere('p.status = :status', { status });
+    if (gateway_name) qb.andWhere('p.gateway_name = :gateway_name', { gateway_name });
+    if (from) qb.andWhere('p.created_at >= :from', { from: new Date(from) });
+    if (to) qb.andWhere('p.created_at <= :to', { to: new Date(to) });
+    if (search) {
+      qb.andWhere(
+        '(p.reference_id ILIKE :search OR p.customer_id ILIKE :search OR p.cardholder_email ILIKE :search)',
+        { search: `%${search}%` },
+      );
+    }
+
+    const allowedSortFields = ['created_at', 'updated_at', 'amount', 'status'];
+    const safeSort = allowedSortFields.includes(sort_by) ? sort_by : 'created_at';
+    qb.orderBy(`p.${safeSort}`, sort_order === 'ASC' ? 'ASC' : 'DESC');
+
+    const offset = (page - 1) * limit;
+    qb.skip(offset).take(limit);
+
+    const [rows, total] = await qb.getManyAndCount();
+
+    return {
+      data: rows.map((p) => this.toResponseDto(p)),
+      total,
+      page,
+      limit,
+      total_pages: Math.ceil(total / limit),
+    };
+  }
+
+  async getStats(appId?: string, from?: string, to?: string): Promise<PaymentStatsDto> {
+    const qb = this.paymentsRepo.createQueryBuilder('p')
+      .select('p.status', 'status')
+      .addSelect('COUNT(*)', 'count')
+      .addSelect('COALESCE(SUM(CASE WHEN p.status = \'SUCCESS\' THEN p.amount ELSE 0 END), 0)', 'success_amount');
+
+    if (appId) qb.andWhere('p.app_id = :appId', { appId });
+    if (from) qb.andWhere('p.created_at >= :from', { from: new Date(from) });
+    if (to) qb.andWhere('p.created_at <= :to', { to: new Date(to) });
+
+    qb.groupBy('p.status');
+    const rows = await qb.getRawMany<{ status: string; count: string; success_amount: string }>();
+
+    const byStatus = {
+      CREATED: 0, PENDING: 0, SUCCESS: 0, FAILED: 0,
+      EXPIRED: 0, REVERSED: 0, UNKNOWN: 0,
+    };
+    let total = 0;
+    let successAmount = 0;
+
+    for (const row of rows) {
+      const cnt = parseInt(row.count, 10);
+      byStatus[row.status as keyof typeof byStatus] = cnt;
+      total += cnt;
+      if (row.status === 'SUCCESS') successAmount = Number(row.success_amount);
+    }
+
+    const terminal = byStatus.SUCCESS + byStatus.FAILED + byStatus.REVERSED + byStatus.EXPIRED;
+    const successRate = terminal > 0 ? (byStatus.SUCCESS / terminal) * 100 : 0;
+
+    const tenantQb = this.paymentsRepo.createQueryBuilder('p')
+      .select('COUNT(DISTINCT p.app_id)', 'cnt');
+    if (appId) tenantQb.andWhere('p.app_id = :appId', { appId });
+    if (from) tenantQb.andWhere('p.created_at >= :from', { from: new Date(from) });
+    if (to) tenantQb.andWhere('p.created_at <= :to', { to: new Date(to) });
+    const tenantRow = await tenantQb.getRawOne<{ cnt: string }>();
+
+    return {
+      total,
+      total_successful_amount: successAmount,
+      success_rate: Math.round(successRate * 10) / 10,
+      by_status: byStatus,
+      active_tenants: parseInt(tenantRow?.cnt ?? '0', 10),
+    };
+  }
+
+  async getAuditLogs(paymentId: string): Promise<AuditLogResponseDto[]> {
+    const rows = await this.auditRepo.find({
+      where: { payment_id: paymentId },
+      order: { created_at: 'DESC' },
+      take: 100,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      payment_id: r.payment_id,
+      event_type: r.event_type,
+      from_status: r.from_status,
+      to_status: r.to_status,
+      metadata: r.metadata,
+      actor: r.actor,
+      correlation_id: r.correlation_id,
+      created_at: r.created_at,
+    }));
+  }
+
+  async getAttempts(paymentId: string): Promise<PaymentAttemptResponseDto[]> {
+    const rows = await this.attemptsRepo.find({
+      where: { payment: { id: paymentId } },
+      order: { created_at: 'DESC' },
+      take: 50,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      payment_id: paymentId,
+      gateway_name: r.gateway_name,
+      attempt_type: r.attempt_type,
+      status: r.status,
+      request_payload: r.request_payload,
+      response_payload: r.response_payload,
+      http_status_code: r.http_status_code,
+      error_message: r.error_message,
+      duration_ms: r.duration_ms,
+      correlation_id: r.correlation_id,
+      created_at: r.created_at,
+    }));
   }
 
   private resolveEventType(status: PaymentStatus): PaymentEventType {

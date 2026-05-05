@@ -12,7 +12,14 @@ async function bootstrap() {
     const app = await core_1.NestFactory.create(app_module_1.AppModule, { bufferLogs: true });
     const configService = app.get(config_service_1.ConfigService);
     app.useLogger(app.get(nestjs_pino_1.Logger));
-    app.enableCors({ origin: false });
+    app.enableCors({
+        origin: true,
+        credentials: true,
+        methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'],
+        allowedHeaders: ['*'],
+        exposedHeaders: ['x-correlation-id', 'x-request-id'],
+        maxAge: 3600,
+    });
     app.enableVersioning({ type: common_1.VersioningType.URI, defaultVersion: '1' });
     app.useGlobalPipes(new common_1.ValidationPipe({
         whitelist: true,

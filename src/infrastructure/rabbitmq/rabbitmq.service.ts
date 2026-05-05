@@ -11,8 +11,9 @@ export interface QueueMessage<T = unknown> {
 @Injectable()
 export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RabbitMQService.name);
-  private connection: amqplib.ChannelModel;
-  private channel: amqplib.Channel;
+  private connection?: amqplib.ChannelModel;
+  private channel?: amqplib.Channel;
+  private initPromise?: Promise<void>;
   private readonly url: string;
 
   constructor(private readonly cfg: ConfigService) {
@@ -20,8 +21,7 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit() {
-    await this.connect();
-    await this.setupTopology();
+    await this.ensureReady();
   }
 
   async onModuleDestroy() {
@@ -48,7 +48,25 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
     this.logger.log('RabbitMQ connected');
   }
 
+  private async ensureReady(): Promise<void> {
+    if (this.channel) return;
+
+    this.initPromise ??= (async () => {
+      await this.connect();
+      await this.setupTopology();
+    })().catch((err) => {
+      this.initPromise = undefined;
+      throw err;
+    });
+
+    await this.initPromise;
+  }
+
   private async setupTopology() {
+    if (!this.channel) {
+      throw new Error('RabbitMQ channel is not initialized');
+    }
+
     const webhookQueue = this.cfg.get('RABBITMQ_WEBHOOK_QUEUE');
     const dlq = this.cfg.get('RABBITMQ_WEBHOOK_DLQ');
     const exchange = this.cfg.get('RABBITMQ_EVENTS_EXCHANGE');
@@ -80,8 +98,9 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   }
 
   async publish(queue: string, message: QueueMessage): Promise<void> {
+    await this.ensureReady();
     const payload = Buffer.from(JSON.stringify(message));
-    this.channel.sendToQueue(queue, payload, {
+    this.channel!.sendToQueue(queue, payload, {
       persistent: true,
       contentType: 'application/json',
       timestamp: Date.now(),
@@ -89,8 +108,9 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   }
 
   async publishToExchange(exchange: string, routingKey: string, message: QueueMessage): Promise<void> {
+    await this.ensureReady();
     const payload = Buffer.from(JSON.stringify(message));
-    this.channel.publish(exchange, routingKey, payload, {
+    this.channel!.publish(exchange, routingKey, payload, {
       persistent: true,
       contentType: 'application/json',
       timestamp: Date.now(),
@@ -101,14 +121,15 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
     queue: string,
     handler: (msg: amqplib.ConsumeMessage) => Promise<void>,
   ): Promise<void> {
-    await this.channel.consume(queue, async (msg) => {
+    await this.ensureReady();
+    await this.channel!.consume(queue, async (msg) => {
       if (!msg) return;
       try {
         await handler(msg);
-        this.channel.ack(msg);
+        this.channel!.ack(msg);
       } catch (err) {
         this.logger.error({ err, queue }, 'Message processing failed');
-        this.channel.nack(msg, false, false);
+        this.channel!.nack(msg, false, false);
       }
     });
   }
@@ -117,10 +138,11 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
     queue: string,
     handler: (msg: amqplib.ConsumeMessage, ack: () => void, nack: (requeue: boolean) => void) => Promise<void>,
   ): Promise<void> {
-    await this.channel.consume(queue, async (msg) => {
+    await this.ensureReady();
+    await this.channel!.consume(queue, async (msg) => {
       if (!msg) return;
-      const ack = () => this.channel.ack(msg);
-      const nack = (requeue = false) => this.channel.nack(msg, false, requeue);
+      const ack = () => this.channel!.ack(msg);
+      const nack = (requeue = false) => this.channel!.nack(msg, false, requeue);
       await handler(msg, ack, nack);
     });
   }
@@ -138,6 +160,10 @@ export class RabbitMQService implements OnModuleInit, OnModuleDestroy {
   }
 
   getChannel(): amqplib.Channel {
+    if (!this.channel) {
+      throw new Error('RabbitMQ channel is not initialized');
+    }
+
     return this.channel;
   }
 }

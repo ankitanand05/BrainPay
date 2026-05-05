@@ -11,6 +11,7 @@ export declare class WebhookLogEntity {
     processing_error: string;
     signature_verified: boolean;
     processing_attempts: number;
+    correlation_id: string;
     received_at: Date;
     processed_at: Date;
 }

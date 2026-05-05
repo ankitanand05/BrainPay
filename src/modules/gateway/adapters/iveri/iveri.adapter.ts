@@ -54,8 +54,8 @@ export class IveriAdapter implements IPaymentGateway {
   }
 
   async createPaymentLink(req: CreatePaymentLinkRequest): Promise<CreatePaymentLinkResponse> {
-    const expiryEpoch = Math.floor((Date.now() + this.expiryMinutes * 60_000) / 1000);
-
+    // Omit RequestExpiryDate to use iVeri's default 30-minute expiry
+    // or set to '0' for no expiry. Passing explicit timestamp caused validation errors.
     const body: IveriEnquiryRequest = {
       Version: '2.0',
       CertificateID: this.certificateId,
@@ -73,7 +73,6 @@ export class IveriAdapter implements IPaymentGateway {
         CardholderName: req.cardholderName ?? 'Customer',
         CardholderEmail: req.cardholderEmail,
         OrderDescription: req.orderDescription,
-        RequestExpiryDate: String(expiryEpoch),
         CreateTransactionUrl: 'true',
       },
     };
@@ -81,6 +80,7 @@ export class IveriAdapter implements IPaymentGateway {
     this.logger.debug({ paymentId: req.paymentId, merchantRef: req.merchantReference }, 'Sending RequestForDebit to iVeri');
 
     const response = await this.sendRequest<IveriApiResponse>('/api/transactions', body);
+
     const data = response.Enquiry ?? response.Transaction;
 
     if (!data) {

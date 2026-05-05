@@ -6,6 +6,7 @@ import { PaymentStateMachine } from '../state-machine/payment.state-machine';
 import { PaymentEntity } from '../../../database/entities/payment.entity';
 import { OutboxEventEntity } from '../../../database/entities/outbox-event.entity';
 import { PaymentAttemptEntity } from '../../../database/entities/payment-attempt.entity';
+import { AuditLogEntity } from '../../../database/entities/audit-log.entity';
 import { IdempotencyService } from '../../idempotency/idempotency.service';
 import { AuditService } from '../../audit/audit.service';
 import { GatewayFactory } from '../../gateway/gateway.factory';
@@ -27,6 +28,11 @@ const mockOutboxRepository = () => ({
 const mockAttemptsRepository = () => ({
   save: jest.fn(),
   create: jest.fn(),
+  find: jest.fn().mockResolvedValue([]),
+});
+
+const mockAuditLogRepository = () => ({
+  find: jest.fn().mockResolvedValue([]),
 });
 
 const mockDataSource = {
@@ -85,6 +91,7 @@ describe('PaymentsService', () => {
         { provide: getRepositoryToken(PaymentEntity), useFactory: mockPaymentRepository },
         { provide: getRepositoryToken(OutboxEventEntity), useFactory: mockOutboxRepository },
         { provide: getRepositoryToken(PaymentAttemptEntity), useFactory: mockAttemptsRepository },
+        { provide: getRepositoryToken(AuditLogEntity),       useFactory: mockAuditLogRepository },
         { provide: DataSource, useValue: mockDataSource },
         { provide: IdempotencyService, useValue: mockIdempotencyService },
         { provide: AuditService, useValue: mockAuditService },

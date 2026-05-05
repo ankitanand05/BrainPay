@@ -1,7 +1,5 @@
-import { PaymentEntity } from './payment.entity';
 export declare class AuditLogEntity {
     id: string;
-    payment: PaymentEntity;
     payment_id: string;
     event_type: string;
     from_status: string;

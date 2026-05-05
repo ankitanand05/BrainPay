@@ -16,5 +16,6 @@ export declare class OutboxEventEntity {
     next_retry_at: Date;
     dead_lettered_at: Date;
     last_error: string;
+    correlation_id: string;
     created_at: Date;
 }

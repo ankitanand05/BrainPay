@@ -1,7 +1,6 @@
 import { PaymentStatus } from '../../modules/payments/enums/payment-status.enum';
 import { PaymentAttemptEntity } from './payment-attempt.entity';
 import { WebhookLogEntity } from './webhook-log.entity';
-import { AuditLogEntity } from './audit-log.entity';
 export declare class PaymentEntity {
     id: string;
     app_id: string;
@@ -28,5 +27,4 @@ export declare class PaymentEntity {
     updated_at: Date;
     attempts: PaymentAttemptEntity[];
     webhook_logs: WebhookLogEntity[];
-    audit_logs: AuditLogEntity[];
 }

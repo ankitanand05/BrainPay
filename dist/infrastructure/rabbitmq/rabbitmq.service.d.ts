@@ -9,13 +9,15 @@ export interface QueueMessage<T = unknown> {
 export declare class RabbitMQService implements OnModuleInit, OnModuleDestroy {
     private readonly cfg;
     private readonly logger;
-    private connection;
-    private channel;
+    private connection?;
+    private channel?;
+    private initPromise?;
     private readonly url;
     constructor(cfg: ConfigService);
     onModuleInit(): Promise<void>;
     onModuleDestroy(): Promise<void>;
     private connect;
+    private ensureReady;
     private setupTopology;
     publish(queue: string, message: QueueMessage): Promise<void>;
     publishToExchange(exchange: string, routingKey: string, message: QueueMessage): Promise<void>;
